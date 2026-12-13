@@ -56,10 +56,10 @@ extension WebviewBundleError: BridgeFailure {
   public var code: String? {
     switch self {
     case .CoreIo: return "core.io"
-    case .CoreCompress: return "core.compress"
-    case .CoreDecompress: return "core.decompress"
-    case .CoreEncode: return "core.encode"
-    case .CoreDecode: return "core.decode"
+    case .CoreCompressionEncode: return "core.compression_encode"
+    case .CoreCompressionDecode: return "core.compression_decode"
+    case .CoreCborEncode: return "core.cbor_encode"
+    case .CoreCborDecode: return "core.cbor_decode"
     case .CoreHttp: return "core.http"
     case .CoreHttpInvalidUri: return "core.http_invalid_uri"
     case .CoreCancelled: return "core.cancelled"
@@ -94,10 +94,10 @@ extension WebviewBundleError: BridgeFailure {
   public var message: String {
     switch self {
     case .CoreIo(let message): return message
-    case .CoreCompress(let message): return message
-    case .CoreDecompress(let message): return message
-    case .CoreEncode(let message): return message
-    case .CoreDecode(let message): return message
+    case .CoreCompressionEncode(let message): return message
+    case .CoreCompressionDecode(let message): return message
+    case .CoreCborEncode(let message): return message
+    case .CoreCborDecode(let message): return message
     case .CoreHttp(let message): return message
     case .CoreHttpInvalidUri(let message): return message
     case .CoreCancelled(let message): return message

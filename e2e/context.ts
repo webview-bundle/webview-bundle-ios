@@ -82,7 +82,8 @@ export async function createTestContext(): Promise<TestContext> {
 		);
 	}
 
-	await ensureAppiumDrivers(["xcuitest"]);
+	// The last xcuitest drivers for Appium 3 are 12.x; 13.x requires Appium 4.
+	await ensureAppiumDrivers(["xcuitest@12.16.0"]);
 	const device = await ensureIosSimulator(DEVICE_NAME);
 
 	console.log(

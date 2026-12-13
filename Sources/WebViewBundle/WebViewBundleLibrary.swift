@@ -587,11 +587,6 @@ public protocol BundleProtocol: AnyObject, Sendable {
      */
     func getData(path: String) throws  -> Data?
     
-    /**
-     * Returns the CRC-32 checksum of the data at `path`, or `None` if the path does not exist.
-     */
-    func getDataChecksum(path: String) throws  -> UInt32?
-    
 }
 /**
  * A fully loaded bundle, giving access to both descriptor metadata and raw entry data.
@@ -672,18 +667,6 @@ open func getData(path: String)throws  -> Data?  {
 })
 }
     
-    /**
-     * Returns the CRC-32 checksum of the data at `path`, or `None` if the path does not exist.
-     */
-open func getDataChecksum(path: String)throws  -> UInt32?  {
-    return try  FfiConverterOptionUInt32.lift(try rustCallWithError(FfiConverterTypeWebviewBundleError_lift) {
-    uniffi_wvb_ffi_fn_method_bundle_get_data_checksum(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(path),$0
-    )
-})
-}
-    
 
     
 }
@@ -756,8 +739,9 @@ public protocol BundleBuilderProtocol: AnyObject, Sendable {
      * Inserts an entry at `path`. Returns `true` if a previous entry was replaced.
      *
      * `content_type` is inferred from the data bytes and file extension when `None`.
+     * `compression` defaults to `Lz4` when `None`.
      */
-    func insertEntry(path: String, data: Data, contentType: String?, headers: [String: String]?) throws  -> Bool
+    func insertEntry(path: String, data: Data, contentType: String?, headers: [String: String]?, compression: Compression?) throws  -> Bool
     
     /**
      * Removes the entry at `path`. Returns `true` if an entry existed.
@@ -871,15 +855,17 @@ open func entryPaths() -> [String]  {
      * Inserts an entry at `path`. Returns `true` if a previous entry was replaced.
      *
      * `content_type` is inferred from the data bytes and file extension when `None`.
+     * `compression` defaults to `Lz4` when `None`.
      */
-open func insertEntry(path: String, data: Data, contentType: String?, headers: [String: String]?)throws  -> Bool  {
+open func insertEntry(path: String, data: Data, contentType: String?, headers: [String: String]?, compression: Compression? = nil)throws  -> Bool  {
     return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeWebviewBundleError_lift) {
     uniffi_wvb_ffi_fn_method_bundlebuilder_insert_entry(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(path),
         FfiConverterData.lower(data),
         FfiConverterOptionString.lower(contentType),
-        FfiConverterOptionDictionaryStringString.lower(headers),$0
+        FfiConverterOptionDictionaryStringString.lower(headers),
+        FfiConverterOptionTypeCompression.lower(compression),$0
     )
 })
 }
@@ -966,12 +952,6 @@ public protocol BundleDescriptorProtocol: AnyObject, Sendable {
      */
     func asyncGetData(filepath: String, path: String) async throws  -> Data?
     
-    /**
-     * Asynchronously reads the stored xxHash-32 checksum of the entry at `path` out of the
-     * bundle file at `filepath`. Returns `None` when `path` is not in the bundle.
-     */
-    func asyncGetDataChecksum(filepath: String, path: String) async throws  -> UInt32?
-    
     func containsPath(path: String)  -> Bool
     
     /**
@@ -981,12 +961,6 @@ public protocol BundleDescriptorProtocol: AnyObject, Sendable {
      * to read the entry's bytes on demand. Returns `None` when `path` is not in the bundle.
      */
     func getData(filepath: String, path: String) throws  -> Data?
-    
-    /**
-     * Reads the stored xxHash-32 checksum of the entry at `path` out of the bundle file at
-     * `filepath`. Returns `None` when `path` is not in the bundle.
-     */
-    func getDataChecksum(filepath: String, path: String) throws  -> UInt32?
     
     func getIndexEntry(path: String)  -> IndexEntry?
     
@@ -1081,27 +1055,6 @@ open func asyncGetData(filepath: String, path: String)async throws  -> Data?  {
         )
 }
     
-    /**
-     * Asynchronously reads the stored xxHash-32 checksum of the entry at `path` out of the
-     * bundle file at `filepath`. Returns `None` when `path` is not in the bundle.
-     */
-open func asyncGetDataChecksum(filepath: String, path: String)async throws  -> UInt32?  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_wvb_ffi_fn_method_bundledescriptor_async_get_data_checksum(
-                    self.uniffiCloneHandle(),
-                    FfiConverterString.lower(filepath),FfiConverterString.lower(path)
-                )
-            },
-            pollFunc: ffi_wvb_ffi_rust_future_poll_rust_buffer,
-            completeFunc: ffi_wvb_ffi_rust_future_complete_rust_buffer,
-            freeFunc: ffi_wvb_ffi_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterOptionUInt32.lift,
-            errorHandler: FfiConverterTypeWebviewBundleError_lift
-        )
-}
-    
 open func containsPath(path: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_wvb_ffi_fn_method_bundledescriptor_contains_path(
@@ -1120,20 +1073,6 @@ open func containsPath(path: String) -> Bool  {
 open func getData(filepath: String, path: String)throws  -> Data?  {
     return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeWebviewBundleError_lift) {
     uniffi_wvb_ffi_fn_method_bundledescriptor_get_data(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(filepath),
-        FfiConverterString.lower(path),$0
-    )
-})
-}
-    
-    /**
-     * Reads the stored xxHash-32 checksum of the entry at `path` out of the bundle file at
-     * `filepath`. Returns `None` when `path` is not in the bundle.
-     */
-open func getDataChecksum(filepath: String, path: String)throws  -> UInt32?  {
-    return try  FfiConverterOptionUInt32.lift(try rustCallWithError(FfiConverterTypeWebviewBundleError_lift) {
-    uniffi_wvb_ffi_fn_method_bundledescriptor_get_data_checksum(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(filepath),
         FfiConverterString.lower(path),$0
@@ -1330,9 +1269,9 @@ open func handle(method: HttpMethod, uri: String, headers: [String: String]? = n
                     FfiConverterTypeHttpMethod_lower(method),FfiConverterString.lower(uri),FfiConverterOptionDictionaryStringString.lower(headers),FfiConverterOptionData.lower(body)
                 )
             },
-            pollFunc: ffi_wvb_ffi_rust_future_poll_rust_buffer,
-            completeFunc: ffi_wvb_ffi_rust_future_complete_rust_buffer,
-            freeFunc: ffi_wvb_ffi_rust_future_free_rust_buffer,
+            pollFunc: ffi_wvb_ffi_rust_future_poll_u64,
+            completeFunc: ffi_wvb_ffi_rust_future_complete_u64,
+            freeFunc: ffi_wvb_ffi_rust_future_free_u64,
             liftFunc: FfiConverterTypeHttpResponse_lift,
             errorHandler: FfiConverterTypeWebviewBundleError_lift
         )
@@ -1520,6 +1459,151 @@ public func FfiConverterTypeCancellation_lower(_ value: Cancellation) -> UInt64 
 
 
 
+public protocol EntryStreamProtocol: AnyObject, Sendable {
+    
+    func nextPart() async throws  -> Data?
+    
+    func remaining() async  -> UInt64
+    
+}
+open class EntryStream: EntryStreamProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_wvb_ffi_fn_clone_entrystream(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_wvb_ffi_fn_free_entrystream(handle, $0) }
+    }
+
+    
+
+    
+open func nextPart()async throws  -> Data?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_wvb_ffi_fn_method_entrystream_next_part(
+                    self.uniffiCloneHandle()
+                    
+                )
+            },
+            pollFunc: ffi_wvb_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_wvb_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_wvb_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionData.lift,
+            errorHandler: FfiConverterTypeWebviewBundleError_lift
+        )
+}
+    
+open func remaining()async  -> UInt64  {
+    return
+        try!  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_wvb_ffi_fn_method_entrystream_remaining(
+                    self.uniffiCloneHandle()
+                    
+                )
+            },
+            pollFunc: ffi_wvb_ffi_rust_future_poll_u64,
+            completeFunc: ffi_wvb_ffi_rust_future_complete_u64,
+            freeFunc: ffi_wvb_ffi_rust_future_free_u64,
+            liftFunc: FfiConverterUInt64.lift,
+            errorHandler: nil
+            
+        )
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEntryStream: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = EntryStream
+
+    public static func lift(_ handle: UInt64) throws -> EntryStream {
+        return EntryStream(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: EntryStream) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EntryStream {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: EntryStream, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEntryStream_lift(_ handle: UInt64) throws -> EntryStream {
+    return try FfiConverterTypeEntryStream.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEntryStream_lower(_ value: EntryStream) -> UInt64 {
+    return FfiConverterTypeEntryStream.lower(value)
+}
+
+
+
+
+
+
 /**
  * Fixed-size bundle file header containing format metadata.
  */
@@ -1673,6 +1757,260 @@ public func FfiConverterTypeHeader_lift(_ handle: UInt64) throws -> Header {
 #endif
 public func FfiConverterTypeHeader_lower(_ value: Header) -> UInt64 {
     return FfiConverterTypeHeader.lower(value)
+}
+
+
+
+
+
+
+/**
+ * HTTP response returned by protocol handlers.
+ *
+ * The body comes in `chunk()`, and unless `is_done()`, in the parts `next()` returns after it (a
+ * body larger than the protocol's part size). Use `bytes()` to read a body into memory as a whole.
+ */
+public protocol HttpResponseProtocol: AnyObject, Sendable {
+    
+    /**
+     * Reads the whole body into memory: `chunk()` and every part after it.
+     */
+    func bytes() async throws  -> Data
+    
+    /**
+     * The body if `is_done()`. Otherwise its first part, followed by the parts of `next()`.
+     */
+    func chunk()  -> Data
+    
+    /**
+     * Response headers.
+     */
+    func headers()  -> [String: String]
+    
+    /**
+     * Whether `chunk()` is known to hold the whole body.
+     */
+    func isDone()  -> Bool
+    
+    /**
+     * Reads the next part of the body after `chunk()`, or `None` once the body is finished.
+     */
+    func next() async throws  -> Data?
+    
+    /**
+     * Like `next()`, but blocks the calling thread until the part is read instead of suspending.
+     *
+     * Use it from a thread that may block, such as the one a WebView reads a response body
+     * stream on, to avoid the cost of an async call per part.
+     */
+    func nextBlocking() throws  -> Data?
+    
+    /**
+     * HTTP status code.
+     */
+    func status()  -> UInt16
+    
+}
+/**
+ * HTTP response returned by protocol handlers.
+ *
+ * The body comes in `chunk()`, and unless `is_done()`, in the parts `next()` returns after it (a
+ * body larger than the protocol's part size). Use `bytes()` to read a body into memory as a whole.
+ */
+open class HttpResponse: HttpResponseProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_wvb_ffi_fn_clone_httpresponse(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_wvb_ffi_fn_free_httpresponse(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Reads the whole body into memory: `chunk()` and every part after it.
+     */
+open func bytes()async throws  -> Data  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_wvb_ffi_fn_method_httpresponse_bytes(
+                    self.uniffiCloneHandle()
+                    
+                )
+            },
+            pollFunc: ffi_wvb_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_wvb_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_wvb_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterData.lift,
+            errorHandler: FfiConverterTypeWebviewBundleError_lift
+        )
+}
+    
+    /**
+     * The body if `is_done()`. Otherwise its first part, followed by the parts of `next()`.
+     */
+open func chunk() -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+    uniffi_wvb_ffi_fn_method_httpresponse_chunk(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Response headers.
+     */
+open func headers() -> [String: String]  {
+    return try!  FfiConverterDictionaryStringString.lift(try! rustCall() {
+    uniffi_wvb_ffi_fn_method_httpresponse_headers(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Whether `chunk()` is known to hold the whole body.
+     */
+open func isDone() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_wvb_ffi_fn_method_httpresponse_is_done(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Reads the next part of the body after `chunk()`, or `None` once the body is finished.
+     */
+open func next()async throws  -> Data?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_wvb_ffi_fn_method_httpresponse_next(
+                    self.uniffiCloneHandle()
+                    
+                )
+            },
+            pollFunc: ffi_wvb_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_wvb_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_wvb_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionData.lift,
+            errorHandler: FfiConverterTypeWebviewBundleError_lift
+        )
+}
+    
+    /**
+     * Like `next()`, but blocks the calling thread until the part is read instead of suspending.
+     *
+     * Use it from a thread that may block, such as the one a WebView reads a response body
+     * stream on, to avoid the cost of an async call per part.
+     */
+open func nextBlocking()throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeWebviewBundleError_lift) {
+    uniffi_wvb_ffi_fn_method_httpresponse_next_blocking(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * HTTP status code.
+     */
+open func status() -> UInt16  {
+    return try!  FfiConverterUInt16.lift(try! rustCall() {
+    uniffi_wvb_ffi_fn_method_httpresponse_status(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHttpResponse: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = HttpResponse
+
+    public static func lift(_ handle: UInt64) throws -> HttpResponse {
+        return HttpResponse(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: HttpResponse) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HttpResponse {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: HttpResponse, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHttpResponse_lift(_ handle: UInt64) throws -> HttpResponse {
+    return try FfiConverterTypeHttpResponse.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHttpResponse_lower(_ value: HttpResponse) -> UInt64 {
+    return FfiConverterTypeHttpResponse.lower(value)
 }
 
 
@@ -2029,8 +2367,8 @@ public protocol LoadedDescriptorProtocol: AnyObject, Sendable {
      * Returns the bundle descriptor (header + index metadata).
      *
      * The returned descriptor carries no reference back to the source, so it can
-     * outlive this `LoadedDescriptor`. It holds only metadata, so its `index()` is
-     * unsupported; use [`get_data`](LoadedDescriptor::get_data) for entry data.
+     * outlive this `LoadedDescriptor`. It holds only metadata; use
+     * [`get_data`](LoadedDescriptor::get_data) for entry data.
      */
     func descriptor()  -> BundleDescriptor
     
@@ -2044,11 +2382,9 @@ public protocol LoadedDescriptorProtocol: AnyObject, Sendable {
      */
     func getData(path: String) async throws  -> Data?
     
-    /**
-     * Reads the xxHash-32 checksum for `path`, loading it lazily from disk.
-     * Returns `None` if `path` does not exist in the bundle.
-     */
-    func getDataChecksum(path: String) async throws  -> UInt32?
+    func getDataRanges(path: String, ranges: [ByteRange]) async throws  -> [Data]?
+    
+    func streamData(path: String, range: ByteRange?, partSize: UInt64?) async throws  -> EntryStream?
     
 }
 /**
@@ -2117,8 +2453,8 @@ open class LoadedDescriptor: LoadedDescriptorProtocol, @unchecked Sendable {
      * Returns the bundle descriptor (header + index metadata).
      *
      * The returned descriptor carries no reference back to the source, so it can
-     * outlive this `LoadedDescriptor`. It holds only metadata, so its `index()` is
-     * unsupported; use [`get_data`](LoadedDescriptor::get_data) for entry data.
+     * outlive this `LoadedDescriptor`. It holds only metadata; use
+     * [`get_data`](LoadedDescriptor::get_data) for entry data.
      */
 open func descriptor() -> BundleDescriptor  {
     return try!  FfiConverterTypeBundleDescriptor_lift(try! rustCall() {
@@ -2153,23 +2489,36 @@ open func getData(path: String)async throws  -> Data?  {
         )
 }
     
-    /**
-     * Reads the xxHash-32 checksum for `path`, loading it lazily from disk.
-     * Returns `None` if `path` does not exist in the bundle.
-     */
-open func getDataChecksum(path: String)async throws  -> UInt32?  {
+open func getDataRanges(path: String, ranges: [ByteRange])async throws  -> [Data]?  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_wvb_ffi_fn_method_loadeddescriptor_get_data_checksum(
+                uniffi_wvb_ffi_fn_method_loadeddescriptor_get_data_ranges(
                     self.uniffiCloneHandle(),
-                    FfiConverterString.lower(path)
+                    FfiConverterString.lower(path),FfiConverterSequenceTypeByteRange.lower(ranges)
                 )
             },
             pollFunc: ffi_wvb_ffi_rust_future_poll_rust_buffer,
             completeFunc: ffi_wvb_ffi_rust_future_complete_rust_buffer,
             freeFunc: ffi_wvb_ffi_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterOptionUInt32.lift,
+            liftFunc: FfiConverterOptionSequenceData.lift,
+            errorHandler: FfiConverterTypeWebviewBundleError_lift
+        )
+}
+    
+open func streamData(path: String, range: ByteRange? = nil, partSize: UInt64? = nil)async throws  -> EntryStream?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_wvb_ffi_fn_method_loadeddescriptor_stream_data(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(path),FfiConverterOptionTypeByteRange.lower(range),FfiConverterOptionUInt64.lower(partSize)
+                )
+            },
+            pollFunc: ffi_wvb_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_wvb_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_wvb_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionTypeEntryStream.lift,
             errorHandler: FfiConverterTypeWebviewBundleError_lift
         )
 }
@@ -2333,9 +2682,9 @@ open func handle(method: HttpMethod, uri: String, headers: [String: String]? = n
                     FfiConverterTypeHttpMethod_lower(method),FfiConverterString.lower(uri),FfiConverterOptionDictionaryStringString.lower(headers),FfiConverterOptionData.lower(body)
                 )
             },
-            pollFunc: ffi_wvb_ffi_rust_future_poll_rust_buffer,
-            completeFunc: ffi_wvb_ffi_rust_future_complete_rust_buffer,
-            freeFunc: ffi_wvb_ffi_rust_future_free_rust_buffer,
+            pollFunc: ffi_wvb_ffi_rust_future_poll_u64,
+            completeFunc: ffi_wvb_ffi_rust_future_complete_u64,
+            freeFunc: ffi_wvb_ffi_rust_future_free_u64,
             liftFunc: FfiConverterTypeHttpResponse_lift,
             errorHandler: FfiConverterTypeWebviewBundleError_lift
         )
@@ -4241,12 +4590,48 @@ public func FfiConverterTypeBuildOptions_lower(_ value: BuildOptions) -> RustBuf
 public struct BundleProtocolOptions: Equatable, Hashable {
     public var bundleResolver: BundleResolver?
     public var pathResolver: PathResolver?
+    /**
+     * The size of the parts a response body is read in, about (default: 1 MiB).
+     *
+     * A body that fits in one part is sent whole, with `HttpResponse.is_done()`; a larger one is
+     * streamed, one part per `HttpResponse.next()` call. A larger part size makes fewer calls,
+     * holding more of the body in memory at once.
+     */
+    public var partSize: UInt64?
+    /**
+     * The most bytes a response to a range request holds (default: no limit). A longer range is
+     * answered with its start, up to this length, and a media player requests the rest as it
+     * needs it.
+     *
+     * Set this for a webview that buffers a response body as fast as it is sent, such as
+     * `WKURLSchemeTask` on iOS: without a limit, a range of a whole large video is held in the
+     * webview's memory.
+     */
+    public var maxRangeLength: UInt64?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(bundleResolver: BundleResolver? = nil, pathResolver: PathResolver? = nil) {
+    public init(bundleResolver: BundleResolver? = nil, pathResolver: PathResolver? = nil, 
+        /**
+         * The size of the parts a response body is read in, about (default: 1 MiB).
+         *
+         * A body that fits in one part is sent whole, with `HttpResponse.is_done()`; a larger one is
+         * streamed, one part per `HttpResponse.next()` call. A larger part size makes fewer calls,
+         * holding more of the body in memory at once.
+         */partSize: UInt64? = nil, 
+        /**
+         * The most bytes a response to a range request holds (default: no limit). A longer range is
+         * answered with its start, up to this length, and a media player requests the rest as it
+         * needs it.
+         *
+         * Set this for a webview that buffers a response body as fast as it is sent, such as
+         * `WKURLSchemeTask` on iOS: without a limit, a range of a whole large video is held in the
+         * webview's memory.
+         */maxRangeLength: UInt64? = nil) {
         self.bundleResolver = bundleResolver
         self.pathResolver = pathResolver
+        self.partSize = partSize
+        self.maxRangeLength = maxRangeLength
     }
 
     
@@ -4266,13 +4651,17 @@ public struct FfiConverterTypeBundleProtocolOptions: FfiConverterRustBuffer {
         return
             try BundleProtocolOptions(
                 bundleResolver: FfiConverterOptionTypeBundleResolver.read(from: &buf), 
-                pathResolver: FfiConverterOptionTypePathResolver.read(from: &buf)
+                pathResolver: FfiConverterOptionTypePathResolver.read(from: &buf), 
+                partSize: FfiConverterOptionUInt64.read(from: &buf), 
+                maxRangeLength: FfiConverterOptionUInt64.read(from: &buf)
         )
     }
 
     public static func write(_ value: BundleProtocolOptions, into buf: inout [UInt8]) {
         FfiConverterOptionTypeBundleResolver.write(value.bundleResolver, into: &buf)
         FfiConverterOptionTypePathResolver.write(value.pathResolver, into: &buf)
+        FfiConverterOptionUInt64.write(value.partSize, into: &buf)
+        FfiConverterOptionUInt64.write(value.maxRangeLength, into: &buf)
     }
 }
 
@@ -4448,12 +4837,66 @@ public func FfiConverterTypeBundleUpdate_lower(_ value: BundleUpdate) -> RustBuf
 }
 
 
+public struct ByteRange: Equatable, Hashable {
+    public var start: UInt64
+    public var end: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(start: UInt64, end: UInt64) {
+        self.start = start
+        self.end = end
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ByteRange: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeByteRange: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ByteRange {
+        return
+            try ByteRange(
+                start: FfiConverterUInt64.read(from: &buf), 
+                end: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ByteRange, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.start, into: &buf)
+        FfiConverterUInt64.write(value.end, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeByteRange_lift(_ buf: RustBuffer) throws -> ByteRange {
+    return try FfiConverterTypeByteRange.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeByteRange_lower(_ value: ByteRange) -> RustBuffer {
+    return FfiConverterTypeByteRange.lower(value)
+}
+
+
 /**
- * How each entry's xxHash-32 data checksum is verified when its data is read.
+ * How the xxHash-32 checksum of the header, the index or a stored chunk is verified on read.
  */
 public struct ChecksumReadOptions: Equatable, Hashable {
     /**
-     * Verify each entry's data checksum when its data is read (default: `true`).
+     * Verify the checksum on read (default: `true`).
      */
     public var verify: Bool?
     /**
@@ -4465,7 +4908,7 @@ public struct ChecksumReadOptions: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * Verify each entry's data checksum when its data is read (default: `true`).
+         * Verify the checksum on read (default: `true`).
          */verify: Bool? = nil, 
         /**
          * The seed the data checksums were built with (default: `0`).
@@ -4574,11 +5017,11 @@ public func FfiConverterTypeChecksumWriteOptions_lower(_ value: ChecksumWriteOpt
 
 
 /**
- * How each entry's data checksum is verified when its data is read.
+ * How entry data is read out of a bundle's data section.
  */
 public struct DataReadOptions: Equatable, Hashable {
     /**
-     * How each entry's data checksum is verified.
+     * How the checksum of each stored chunk is verified.
      */
     public var checksum: ChecksumReadOptions?
 
@@ -4586,7 +5029,7 @@ public struct DataReadOptions: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * How each entry's data checksum is verified.
+         * How the checksum of each stored chunk is verified.
          */checksum: ChecksumReadOptions? = nil) {
         self.checksum = checksum
     }
@@ -4837,87 +5280,28 @@ public func FfiConverterTypeHttpOptions_lower(_ value: HttpOptions) -> RustBuffe
 
 
 /**
- * HTTP response returned by protocol handlers.
- */
-public struct HttpResponse: Equatable, Hashable {
-    public var status: UInt16
-    public var headers: [String: String]
-    public var body: Data
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(status: UInt16, headers: [String: String], body: Data) {
-        self.status = status
-        self.headers = headers
-        self.body = body
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension HttpResponse: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeHttpResponse: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HttpResponse {
-        return
-            try HttpResponse(
-                status: FfiConverterUInt16.read(from: &buf), 
-                headers: FfiConverterDictionaryStringString.read(from: &buf), 
-                body: FfiConverterData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: HttpResponse, into buf: inout [UInt8]) {
-        FfiConverterUInt16.write(value.status, into: &buf)
-        FfiConverterDictionaryStringString.write(value.headers, into: &buf)
-        FfiConverterData.write(value.body, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeHttpResponse_lift(_ buf: RustBuffer) throws -> HttpResponse {
-    return try FfiConverterTypeHttpResponse.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeHttpResponse_lower(_ value: HttpResponse) -> RustBuffer {
-    return FfiConverterTypeHttpResponse.lower(value)
-}
-
-
-/**
  * Metadata for a single entry stored in the bundle index.
  *
- * `offset` and `len` refer to the entry's position in the data section.
- * `content_length` is the logical (uncompressed) size exposed to HTTP clients,
- * which may differ from `len` if the data is stored compressed.
+ * `offset` is the byte offset in the data section, and `len` is the length of the stored
+ * data in bytes, without the chunk checksums.
+ * `content_length` is the original file size, before any compression.
  */
 public struct IndexEntry: Equatable, Hashable {
     public var offset: UInt64
     public var len: UInt64
     public var isEmpty: Bool
+    public var compression: Compression
     public var contentType: String
     public var contentLength: UInt64
     public var headers: [String: String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(offset: UInt64, len: UInt64, isEmpty: Bool, contentType: String, contentLength: UInt64, headers: [String: String]) {
+    public init(offset: UInt64, len: UInt64, isEmpty: Bool, compression: Compression, contentType: String, contentLength: UInt64, headers: [String: String]) {
         self.offset = offset
         self.len = len
         self.isEmpty = isEmpty
+        self.compression = compression
         self.contentType = contentType
         self.contentLength = contentLength
         self.headers = headers
@@ -4942,6 +5326,7 @@ public struct FfiConverterTypeIndexEntry: FfiConverterRustBuffer {
                 offset: FfiConverterUInt64.read(from: &buf), 
                 len: FfiConverterUInt64.read(from: &buf), 
                 isEmpty: FfiConverterBool.read(from: &buf), 
+                compression: FfiConverterTypeCompression.read(from: &buf), 
                 contentType: FfiConverterString.read(from: &buf), 
                 contentLength: FfiConverterUInt64.read(from: &buf), 
                 headers: FfiConverterDictionaryStringString.read(from: &buf)
@@ -4952,6 +5337,7 @@ public struct FfiConverterTypeIndexEntry: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.offset, into: &buf)
         FfiConverterUInt64.write(value.len, into: &buf)
         FfiConverterBool.write(value.isEmpty, into: &buf)
+        FfiConverterTypeCompression.write(value.compression, into: &buf)
         FfiConverterString.write(value.contentType, into: &buf)
         FfiConverterUInt64.write(value.contentLength, into: &buf)
         FfiConverterDictionaryStringString.write(value.headers, into: &buf)
@@ -5855,7 +6241,7 @@ public struct SourceConfig: Equatable, Hashable {
      */
     public var integrity: SourceIntegrityOptions?
     /**
-     * How each entry's checksum is verified when its data is read.
+     * How the checksum of each stored chunk is verified when its data is read.
      */
     public var dataReadOptions: DataReadOptions?
     /**
@@ -5875,7 +6261,7 @@ public struct SourceConfig: Equatable, Hashable {
          * How bundles are checked against their manifest integrity metadata on load.
          */integrity: SourceIntegrityOptions? = nil, 
         /**
-         * How each entry's checksum is verified when its data is read.
+         * How the checksum of each stored chunk is verified when its data is read.
          */dataReadOptions: DataReadOptions? = nil, 
         /**
          * How a bundle's header checksum is verified when its descriptor is read on load.
@@ -6923,6 +7309,79 @@ public func FfiConverterTypeBundleResolver_lift(_ buf: RustBuffer) throws -> Bun
 #endif
 public func FfiConverterTypeBundleResolver_lower(_ value: BundleResolver) -> RustBuffer {
     return FfiConverterTypeBundleResolver.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * How an entry's data is stored in the bundle.
+ *
+ * - `No`: stored as-is. Range requests read only the chunks they cover, which suits media files.
+ * - `Lz4`: compressed with LZ4.
+ */
+
+public enum Compression: Equatable, Hashable {
+    
+    case no
+    case lz4
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Compression: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCompression: FfiConverterRustBuffer {
+    typealias SwiftType = Compression
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Compression {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .no
+        
+        case 2: return .lz4
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Compression, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .no:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .lz4:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompression_lift(_ buf: RustBuffer) throws -> Compression {
+    return try FfiConverterTypeCompression.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompression_lower(_ value: Compression) -> RustBuffer {
+    return FfiConverterTypeCompression.lower(value)
 }
 
 
@@ -8548,13 +9007,13 @@ public enum WebviewBundleError: Swift.Error, Equatable, Hashable, Foundation.Loc
     
     case CoreIo(message: String)
     
-    case CoreCompress(message: String)
+    case CoreCompressionEncode(message: String)
     
-    case CoreDecompress(message: String)
+    case CoreCompressionDecode(message: String)
     
-    case CoreEncode(message: String)
+    case CoreCborEncode(message: String)
     
-    case CoreDecode(message: String)
+    case CoreCborDecode(message: String)
     
     case CoreHttp(message: String)
     
@@ -8657,19 +9116,19 @@ public struct FfiConverterTypeWebviewBundleError: FfiConverterRustBuffer {
             message: try FfiConverterString.read(from: &buf)
         )
         
-        case 2: return .CoreCompress(
+        case 2: return .CoreCompressionEncode(
             message: try FfiConverterString.read(from: &buf)
         )
         
-        case 3: return .CoreDecompress(
+        case 3: return .CoreCompressionDecode(
             message: try FfiConverterString.read(from: &buf)
         )
         
-        case 4: return .CoreEncode(
+        case 4: return .CoreCborEncode(
             message: try FfiConverterString.read(from: &buf)
         )
         
-        case 5: return .CoreDecode(
+        case 5: return .CoreCborDecode(
             message: try FfiConverterString.read(from: &buf)
         )
         
@@ -8802,13 +9261,13 @@ public struct FfiConverterTypeWebviewBundleError: FfiConverterRustBuffer {
         
         case .CoreIo(_ /* message is ignored*/):
             writeInt(&buf, Int32(1))
-        case .CoreCompress(_ /* message is ignored*/):
+        case .CoreCompressionEncode(_ /* message is ignored*/):
             writeInt(&buf, Int32(2))
-        case .CoreDecompress(_ /* message is ignored*/):
+        case .CoreCompressionDecode(_ /* message is ignored*/):
             writeInt(&buf, Int32(3))
-        case .CoreEncode(_ /* message is ignored*/):
+        case .CoreCborEncode(_ /* message is ignored*/):
             writeInt(&buf, Int32(4))
-        case .CoreDecode(_ /* message is ignored*/):
+        case .CoreCborDecode(_ /* message is ignored*/):
             writeInt(&buf, Int32(5))
         case .CoreHttp(_ /* message is ignored*/):
             writeInt(&buf, Int32(6))
@@ -9036,6 +9495,30 @@ fileprivate struct FfiConverterOptionTypeCancellation: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeEntryStream: FfiConverterRustBuffer {
+    typealias SwiftType = EntryStream?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeEntryStream.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeEntryStream.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeRemoteOnDownload: FfiConverterRustBuffer {
     typealias SwiftType = RemoteOnDownload?
 
@@ -9172,6 +9655,30 @@ fileprivate struct FfiConverterOptionTypeBundleSourceVersion: FfiConverterRustBu
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeBundleSourceVersion.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeByteRange: FfiConverterRustBuffer {
+    typealias SwiftType = ByteRange?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeByteRange.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeByteRange.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -9684,6 +10191,30 @@ fileprivate struct FfiConverterOptionTypeBundleResolver: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCompression: FfiConverterRustBuffer {
+    typealias SwiftType = Compression?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCompression.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCompression.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeHostnameSegment: FfiConverterRustBuffer {
     typealias SwiftType = HostnameSegment?
 
@@ -9828,6 +10359,30 @@ fileprivate struct FfiConverterOptionTypeVersion: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceData: FfiConverterRustBuffer {
+    typealias SwiftType = [Data]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceData.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionSequenceTypeSignatureVerifyKey: FfiConverterRustBuffer {
     typealias SwiftType = [SignatureVerifyKey]?
 
@@ -9901,6 +10456,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceData: FfiConverterRustBuffer {
+    typealias SwiftType = [Data]
+
+    public static func write(_ value: [Data], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterData.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Data] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Data]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterData.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeBundleUpdate: FfiConverterRustBuffer {
     typealias SwiftType = [BundleUpdate]
 
@@ -9918,6 +10498,31 @@ fileprivate struct FfiConverterSequenceTypeBundleUpdate: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeBundleUpdate.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeByteRange: FfiConverterRustBuffer {
+    typealias SwiftType = [ByteRange]
+
+    public static func write(_ value: [ByteRange], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeByteRange.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ByteRange] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ByteRange]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeByteRange.read(from: &buf))
         }
         return seq
     }
@@ -10564,9 +11169,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_wvb_ffi_checksum_method_bundle_get_data() != 54372) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_wvb_ffi_checksum_method_bundle_get_data_checksum() != 13417) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_wvb_ffi_checksum_method_bundlebuilder_build() != 58841) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -10576,7 +11178,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_wvb_ffi_checksum_method_bundlebuilder_entry_paths() != 50740) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_wvb_ffi_checksum_method_bundlebuilder_insert_entry() != 62614) {
+    if (uniffi_wvb_ffi_checksum_method_bundlebuilder_insert_entry() != 7265) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_wvb_ffi_checksum_method_bundlebuilder_remove_entry() != 3328) {
@@ -10588,16 +11190,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_wvb_ffi_checksum_method_bundledescriptor_async_get_data() != 18640) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_wvb_ffi_checksum_method_bundledescriptor_async_get_data_checksum() != 58086) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_wvb_ffi_checksum_method_bundledescriptor_contains_path() != 61140) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_wvb_ffi_checksum_method_bundledescriptor_get_data() != 22702) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_wvb_ffi_checksum_method_bundledescriptor_get_data_checksum() != 48839) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_wvb_ffi_checksum_method_bundledescriptor_get_index_entry() != 32313) {
@@ -10636,6 +11232,27 @@ private let initializationResult: InitializationResult = {
     if (uniffi_wvb_ffi_checksum_method_cancellation_is_cancelled() != 6967) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_wvb_ffi_checksum_method_httpresponse_bytes() != 31839) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_wvb_ffi_checksum_method_httpresponse_chunk() != 47184) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_wvb_ffi_checksum_method_httpresponse_headers() != 23824) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_wvb_ffi_checksum_method_httpresponse_is_done() != 31148) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_wvb_ffi_checksum_method_httpresponse_next() != 25132) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_wvb_ffi_checksum_method_httpresponse_next_blocking() != 3725) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_wvb_ffi_checksum_method_httpresponse_status() != 12575) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_wvb_ffi_checksum_method_integrity_serialize() != 62469) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -10645,10 +11262,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_wvb_ffi_checksum_method_integrity_value() != 613) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_wvb_ffi_checksum_method_bundleprotocolhandler_handle() != 38322) {
+    if (uniffi_wvb_ffi_checksum_method_bundleprotocolhandler_handle() != 45597) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_wvb_ffi_checksum_method_proxyprotocolhandler_handle() != 48953) {
+    if (uniffi_wvb_ffi_checksum_method_proxyprotocolhandler_handle() != 39606) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_wvb_ffi_checksum_method_proxyresolver_resolve() != 3972) {
@@ -10666,13 +11283,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_wvb_ffi_checksum_method_signaturecustomverify_verify() != 33505) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_wvb_ffi_checksum_method_loadeddescriptor_descriptor() != 52553) {
+    if (uniffi_wvb_ffi_checksum_method_entrystream_next_part() != 33936) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_wvb_ffi_checksum_method_entrystream_remaining() != 33290) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_wvb_ffi_checksum_method_loadeddescriptor_descriptor() != 38158) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_wvb_ffi_checksum_method_loadeddescriptor_get_data() != 42308) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_wvb_ffi_checksum_method_loadeddescriptor_get_data_checksum() != 3423) {
+    if (uniffi_wvb_ffi_checksum_method_loadeddescriptor_get_data_ranges() != 64715) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_wvb_ffi_checksum_method_loadeddescriptor_stream_data() != 23921) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_wvb_ffi_checksum_method_source_fetch_builtin_bundle() != 17435) {
