@@ -22,14 +22,15 @@ extension HttpMethod {
 extension HttpResponse {
   /// Builds an `HTTPURLResponse` for `url` from this response.
   func makeURLResponse(url: URL) -> HTTPURLResponse {
-    HTTPURLResponse(
+    let status = Int(status())
+    return HTTPURLResponse(
       url: url,
-      statusCode: Int(status),
+      statusCode: status,
       httpVersion: "HTTP/1.1",
-      headerFields: headers
+      headerFields: headers()
     ) ?? HTTPURLResponse(
       url: url,
-      statusCode: Int(status),
+      statusCode: status,
       httpVersion: "HTTP/1.1",
       headerFields: nil
     )!

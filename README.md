@@ -42,7 +42,9 @@ node scripts/install.mjs latest
 ```
 
 Tags follow the upstream convention: `ffi/<version>` for releases and
-`prerelease/<sha>` for prereleases. Run `node scripts/install.mjs --help` for
+`snapshot-<sha>-<yyyymmdd>` for snapshot prereleases (e.g.
+`node scripts/install.mjs snapshot-76fbca6-20261213`). The older
+`prerelease/<sha>` tags are still accepted. Run `node scripts/install.mjs --help` for
 all options.
 
 After upgrading the FFI, use **Product → Clean Build Folder** in Xcode before
@@ -68,18 +70,17 @@ The testbed UI and shared tests come from
 requiring a registry release. Tests interact with form inputs and buttons, then
 verify the rendered results and the actual page version after install/rollback.
 
-To regenerate them, build `@wvb/bridge` and `@wvb/node` in the core workspace,
-then run from that workspace:
+The `.wvb` fixtures must be rebuilt whenever the bundle format changes. Read
+each bundle's entries (path, content type, headers and data) with the `@wvb/node`
+release that wrote them, and write them again with `BundleBuilder` and
+`writeBundleIntoBuffer` from the new one, so the content stays the same. Then
+update the 0.4.0 `integrity` in `TestApp/Fixtures/bundles/manifest.json`
+(`sha256:` + the base64 SHA-256 of the file), and copy the same files to
+`webview-bundle-android` (`testapp/src/main/assets/bundles` and `e2e/fixtures`).
 
-```sh
-yarn workspace @wvb-playground/webview-testbed mobile-fixtures "$PWD/../webview-bundle-android" "$PWD/../webview-bundle-ios"
-```
-
-Run `yarn install` in each mobile repository's `e2e` directory afterward to update
-the archive checksum in its lockfile. The iOS test app accepts `WVB_REMOTE_URL`
-and the Android test app accepts a `wvbRemoteUrl` launch extra for a local remote.
-The E2E harness sets these automatically; ordinary launches use the playground
-remote. Nothing is published by the fixture-generation command.
+The iOS test app accepts `WVB_REMOTE_URL` and the Android test app accepts a
+`wvbRemoteUrl` launch extra for a local remote. The E2E harness sets these
+automatically; ordinary launches use the playground remote.
 
 
 ## License

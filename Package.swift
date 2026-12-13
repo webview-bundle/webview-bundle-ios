@@ -3,8 +3,8 @@
 
 import PackageDescription
 
-let checksum = "5f3326f6516f218de483a0d9cb717c8269a619a6457771f0c421454fe26f01af"
-let tag = "ffi/0.3.0"
+let checksum = "ea5d3af3d7025b6b707deb0f7f74380ea7f05a891900871b4c705044eb783c03"
+let tag = "snapshot-76fbca6-20261213"
 let url =
   "https://github.com/webview-bundle/webview-bundle/releases/download/\(tag)/WebViewBundleFFI.xcframework.zip"
 

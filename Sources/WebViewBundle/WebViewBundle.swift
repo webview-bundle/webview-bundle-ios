@@ -53,16 +53,10 @@ public final class WebViewBundle {
 
     #if canImport(WebKit)
       self.schemeHandlers = protocols.map { proto in
-        let handler: any WebViewBundleRequestHandler
-        switch proto {
-        case .bundle:
-          handler = BundleProtocolHandler(source: source)
-        case .local(_, let hosts):
-          handler = ProxyProtocolHandler(hosts: hosts)
-        }
-        return (
+        (
           scheme: proto.scheme,
-          handler: WebViewBundleSchemeHandler(handler: handler, onError: onError)
+          handler: WebViewBundleSchemeHandler(
+            handler: proto.makeRequestHandler(source: source), onError: onError)
         )
       }
     #endif

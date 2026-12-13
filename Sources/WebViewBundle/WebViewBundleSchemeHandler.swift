@@ -5,12 +5,18 @@ import Foundation
 
   /// A `WKURLSchemeHandler` that serves WebViewBundle resources for a single
   /// scheme by routing requests to a UniFFI handler.
+  ///
+  /// A response body larger than the protocol's part size is streamed: its first
+  /// part comes with the response, and the rest are read from the bundle one part
+  /// at a time and handed to the task as they are read, so the app holds at most
+  /// about one part of it.
   @MainActor
   final class WebViewBundleSchemeHandler: NSObject, WKURLSchemeHandler {
     private let handler: any WebViewBundleRequestHandler
     private let onError: (@Sendable (any Swift.Error) -> Void)?
 
-    // Touched only on the main actor (WebKit start/stop and the completion all run there).
+    // Touched only on the main actor (WebKit start/stop and the response parts
+    // are all handled there).
     private var activeTasks = Set<ObjectIdentifier>()
 
     nonisolated init(
@@ -34,43 +40,37 @@ import Foundation
       let url = request.url ?? URL(string: "about:blank")!
       let handler = self.handler
 
-      // Inherits the main actor; the `await` lets the FFI handler run off-main
-      // (it is `nonisolated`) and resumes here back on the main actor.
+      // Inherits the main actor; each `await` lets the FFI handler run off-main
+      // (it is `nonisolated`) and resumes here back on the main actor. Start, stop
+      // and every part are serialized on the main actor, so checking
+      // `activeTasks` before feeding the task is race-free: a stopped task is
+      // never fed.
       Task {
-        let result: Result<HttpResponse, any Swift.Error>
         do {
           let response = try await handler.handle(
             method: method, uri: uri, headers: headers, body: body)
-          result = .success(response)
+          guard activeTasks.contains(id) else { return }
+          urlSchemeTask.didReceive(response.makeURLResponse(url: url))
+          urlSchemeTask.didReceive(response.chunk())
+          if !response.isDone() {
+            while let part = try await response.next() {
+              // Stopped: drop the response, which releases the bundle file.
+              guard activeTasks.contains(id) else { return }
+              urlSchemeTask.didReceive(part)
+            }
+          }
+          guard activeTasks.remove(id) != nil else { return }
+          urlSchemeTask.didFinish()
         } catch {
-          result = .failure(error)
+          guard activeTasks.remove(id) != nil else { return }
+          onError?(error)
+          urlSchemeTask.didFailWithError(error)
         }
-        self.complete(urlSchemeTask, id: id, url: url, result: result)
       }
     }
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
       activeTasks.remove(ObjectIdentifier(urlSchemeTask))
-    }
-
-    private func complete(
-      _ task: WKURLSchemeTask,
-      id: ObjectIdentifier,
-      url: URL,
-      result: Result<HttpResponse, any Swift.Error>
-    ) {
-      // Start, stop and completion are all serialized on the main actor, so
-      // this check is race-free: a stopped task is never fed.
-      guard activeTasks.remove(id) != nil else { return }
-      switch result {
-      case .success(let response):
-        task.didReceive(response.makeURLResponse(url: url))
-        task.didReceive(response.body)
-        task.didFinish()
-      case .failure(let error):
-        onError?(error)
-        task.didFailWithError(error)
-      }
     }
   }
 #endif

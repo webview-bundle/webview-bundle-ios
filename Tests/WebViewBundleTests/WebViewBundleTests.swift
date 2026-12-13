@@ -68,9 +68,10 @@ struct WebViewBundleTests {
       body: nil
     )
 
-    #expect(response.status == 200)
-    #expect(String(decoding: response.body, as: UTF8.self) == html)
-    #expect(response.headers["content-type"]?.contains("text/html") == true)
+    #expect(response.status() == 200)
+    let body = try await response.bytes()
+    #expect(String(decoding: body, as: UTF8.self) == html)
+    #expect(response.headers()["content-type"]?.contains("text/html") == true)
   }
 
   @Test("Missing entry returns 404")
@@ -87,7 +88,69 @@ struct WebViewBundleTests {
       body: nil
     )
 
-    #expect(response.status == 404)
+    #expect(response.status() == 404)
+  }
+
+  @Test("A body larger than the part size is streamed in parts")
+  func streamsBodyInParts() async throws {
+    let data = Data((0..<(200 * 1024)).map { UInt8($0 % 251) })
+    let source = try makeSource(entries: [
+      (path: "/data.bin", data: data, contentType: "application/octet-stream")
+    ])
+    let handler = WebViewBundleProtocol.bundle(scheme: "app", partSize: 64 * 1024)
+      .makeRequestHandler(source: source)
+
+    let response = try await handler.handle(
+      method: .get, uri: "app://app.wvb/data.bin", headers: nil, body: nil)
+
+    #expect(response.status() == 200)
+    #expect(!response.isDone())
+    var body = response.chunk()
+    #expect(body.count < data.count)
+    var parts = 1
+    while let part = try await response.next() {
+      body.append(part)
+      parts += 1
+    }
+    #expect(parts > 1)
+    #expect(body == data)
+  }
+
+  @Test("A bundle protocol caps range responses at 1000 KiB by default")
+  func bundleProtocolCapsRangesByDefault() async throws {
+    let size = 2 * 1024 * 1024
+    let source = try makeSource(entries: [
+      (path: "/video.mp4", data: Data(count: size), contentType: "video/mp4")
+    ])
+    let handler = WebViewBundleProtocol.bundle(scheme: "app").makeRequestHandler(source: source)
+
+    let response = try await handler.handle(
+      method: .get, uri: "app://app.wvb/video.mp4", headers: ["Range": "bytes=0-"], body: nil)
+
+    let cap = Int(WebViewBundleProtocol.defaultMaxRangeLength)
+    #expect(cap == 1000 * 1024)
+    #expect(response.status() == 206)
+    #expect(response.headers()["content-range"] == "bytes 0-\(cap - 1)/\(size)")
+    let body = try await response.bytes()
+    #expect(body.count == cap)
+  }
+
+  @Test("A bundle protocol with no maxRangeLength serves the whole range")
+  func bundleProtocolUncappedRange() async throws {
+    let size = 2 * 1024 * 1024
+    let source = try makeSource(entries: [
+      (path: "/video.mp4", data: Data(count: size), contentType: "video/mp4")
+    ])
+    let handler = WebViewBundleProtocol.bundle(scheme: "app", maxRangeLength: nil)
+      .makeRequestHandler(source: source)
+
+    let response = try await handler.handle(
+      method: .get, uri: "app://app.wvb/video.mp4", headers: ["Range": "bytes=0-"], body: nil)
+
+    #expect(response.status() == 206)
+    #expect(response.headers()["content-range"] == "bytes 0-\(size - 1)/\(size)")
+    let body = try await response.bytes()
+    #expect(body.count == size)
   }
 
   @Test("SourceOptions.verification is applied (read-time data checksum) and serves")
@@ -110,8 +173,9 @@ struct WebViewBundleTests {
       body: nil
     )
 
-    #expect(response.status == 200)
-    #expect(String(decoding: response.body, as: UTF8.self) == html)
+    #expect(response.status() == 200)
+    let body = try await response.bytes()
+    #expect(String(decoding: body, as: UTF8.self) == html)
   }
 
   @Test("Facade exposes its schemes")
